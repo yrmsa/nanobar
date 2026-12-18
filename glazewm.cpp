@@ -9,8 +9,13 @@ static HINTERNET g_hWebSocket = NULL;
 static std::wstring ToWide(const std::string& s) {
     if (s.empty()) return L"";
     int len = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, NULL, 0);
-    std::wstring w(len - 1, 0);
-    MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, &w[0], len);
+    if (len <= 1) return L"";
+
+    // The size returned above includes the terminating null character.
+    // Allocate that character too, then remove it from the resulting string.
+    std::wstring w(len, L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, w.data(), len);
+    w.resize(len - 1);
     return w;
 }
 
@@ -37,7 +42,9 @@ static void ParseMonitorsAndWorkspaces(const std::string& json) {
     size_t monPos = json.find("\"monitors\":[");
     if (monPos == std::string::npos) return;
 
+    bool foundMonitor = false;
     while ((monPos = json.find("\"type\":\"monitor\"", monPos)) != std::string::npos) {
+        foundMonitor = true;
         size_t nextMon = json.find("\"type\":\"monitor\"", monPos + 16);
         std::string monChunk = json.substr(monPos, nextMon == std::string::npos ? std::string::npos : nextMon - monPos);
 
@@ -62,7 +69,7 @@ static void ParseMonitorsAndWorkspaces(const std::string& json) {
         monPos += 16;
     }
 
-    if (!list.empty()) {
+    if (foundMonitor) {
         std::lock_guard<std::mutex> lock(g_stateMutex);
         g_state.workspaces = std::move(list);
     }
@@ -112,7 +119,7 @@ static void GlazeWmWorker() {
             WinHttpCloseHandle(hRequest);
 
             if (g_hWebSocket) {
-                SendGlazeWmCommand("sub -e workspace_activated workspace_deactivated focus_changed tiling_direction_changed binding_modes_changed pause_changed");
+                SendGlazeWmCommand("sub -e workspace_activated workspace_deactivated workspace_updated focus_changed tiling_direction_changed binding_modes_changed pause_changed");
                 SendGlazeWmCommand("query monitors");
                 SendGlazeWmCommand("query tiling-direction");
                 SendGlazeWmCommand("query binding-modes");

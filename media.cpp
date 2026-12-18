@@ -21,25 +21,36 @@ static void MediaWorker() {
     while (true) {
         try {
             auto sessions = manager.GetSessions();
-            GlobalSystemMediaTransportControlsSession spotifySession{nullptr};
+            GlobalSystemMediaTransportControlsSession mediaSession{nullptr};
+            GlobalSystemMediaTransportControlsSession fallbackSession{nullptr};
 
+            // Prefer the session that is currently playing. If nothing is
+            // playing, keep the first session with usable metadata so the
+            // paused track and its controls remain visible.
             for (uint32_t i = 0; i < sessions.Size(); ++i) {
-                auto s = sessions.GetAt(i);
-                std::wstring id = s.SourceAppUserModelId().c_str();
-                if (id.find(L"Spotify") != std::wstring::npos || id.find(L"spotify") != std::wstring::npos) {
-                    spotifySession = s;
+                auto session = sessions.GetAt(i);
+                auto props = session.TryGetMediaPropertiesAsync().get();
+                if (props.Title().empty()) continue;
+
+                if (!fallbackSession) fallbackSession = session;
+                auto playback = session.GetPlaybackInfo();
+                if (playback.PlaybackStatus() ==
+                    GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing) {
+                    mediaSession = session;
                     break;
                 }
             }
 
-            if (spotifySession) {
-                int act = g_pendingMediaAction.exchange(-1);
-                if (act == 0) spotifySession.TrySkipPreviousAsync().get();
-                else if (act == 1) spotifySession.TryTogglePlayPauseAsync().get();
-                else if (act == 2) spotifySession.TrySkipNextAsync().get();
+            if (!mediaSession) mediaSession = fallbackSession;
 
-                auto props = spotifySession.TryGetMediaPropertiesAsync().get();
-                auto playback = spotifySession.GetPlaybackInfo();
+            if (mediaSession) {
+                int act = g_pendingMediaAction.exchange(-1);
+                if (act == 0) mediaSession.TrySkipPreviousAsync().get();
+                else if (act == 1) mediaSession.TryTogglePlayPauseAsync().get();
+                else if (act == 2) mediaSession.TrySkipNextAsync().get();
+
+                auto props = mediaSession.TryGetMediaPropertiesAsync().get();
+                auto playback = mediaSession.GetPlaybackInfo();
 
                 std::wstring title = props.Title().c_str();
                 std::wstring artist = props.Artist().c_str();
@@ -47,16 +58,19 @@ static void MediaWorker() {
                 if (!artist.empty()) full += L" \u2013 " + artist;
 
                 std::lock_guard<std::mutex> lock(g_stateMutex);
-                g_state.hasSpotify = !title.empty();
-                g_state.isPlaying = (playback.PlaybackStatus() == GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing);
+                g_state.hasMedia = !title.empty();
+                g_state.isPlaying = (playback.PlaybackStatus() ==
+                    GlobalSystemMediaTransportControlsSessionPlaybackStatus::Playing);
                 g_state.trackText = full;
             } else {
                 std::lock_guard<std::mutex> lock(g_stateMutex);
-                g_state.hasSpotify = false;
+                g_state.hasMedia = false;
+                g_state.trackText.clear();
             }
         } catch (...) {
             std::lock_guard<std::mutex> lock(g_stateMutex);
-            g_state.hasSpotify = false;
+            g_state.hasMedia = false;
+            g_state.trackText.clear();
         }
         Sleep(400);
     }
