@@ -97,9 +97,9 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 		FillRect(memDC, &client, bgBrush);
 		DeleteObject(bgBrush);
 
-		HFONT font = CreateFontW(-20, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
+		HFONT font = CreateFontW(-18, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
 		                         DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-		                         CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, L"JetBrainsMono Nerd Font");
+		                         CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, L"JetBrainsMono NF");
 		HFONT oldFont = (HFONT)SelectObject(memDC, font);
 		SetBkMode(memDC, TRANSPARENT);
 
