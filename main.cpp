@@ -1,5 +1,4 @@
 #include "state.hpp"
-#include <algorithm>
 #include <cstdio>
 
 #pragma comment(lib, "gdi32.lib")
@@ -143,58 +142,6 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 			leftX += w + 4;
 		}
 
-		if (g_state.hasMedia) {
-			// Keep media beside the workspaces, but reserve the center section.
-			int mediaEnd = client.right / 2 - 20;
-			int buttonSpace = 3 * 34;
-			int boxW = (std::min)(180, (std::max)(0, mediaEnd - leftX - buttonSpace));
-			if (boxW > 0) {
-				if (g_state.trackText != g_lastTrack) {
-					g_lastTrack = g_state.trackText;
-					g_scrollOffset = 0.0f;
-				}
-
-				RECT scrollBox = { leftX, 4, leftX + boxW, BAR_HEIGHT - 4 };
-				int textW = MeasureText(memDC, g_state.trackText);
-				HRGN clipRgn = CreateRectRgnIndirect(&scrollBox);
-				SelectClipRgn(memDC, clipRgn);
-				SetTextColor(memDC, COL_TEXT);
-
-				if (textW <= boxW) {
-					DrawTextW(memDC, g_state.trackText.c_str(), -1, &scrollBox,
-					          DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-				} else {
-					int totalSpan = textW + 40;
-					int offset = (int)g_scrollOffset % totalSpan;
-					RECT r1 = { scrollBox.left - offset, scrollBox.top,
-					            scrollBox.left - offset + textW, scrollBox.bottom };
-					RECT r2 = { r1.right + 40, scrollBox.top,
-					            r1.right + 40 + textW, scrollBox.bottom };
-					DrawTextW(memDC, g_state.trackText.c_str(), -1, &r1,
-					          DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-					DrawTextW(memDC, g_state.trackText.c_str(), -1, &r2,
-					          DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-				}
-				SelectClipRgn(memDC, NULL);
-				DeleteObject(clipRgn);
-				leftX += boxW + 8;
-
-				RECT prevR = { leftX, 4, leftX + 24, BAR_HEIGHT - 4 };
-				RECT playR = { leftX + 28, 4, leftX + 52, BAR_HEIGHT - 4 };
-				RECT nextR = { leftX + 56, 4, leftX + 80, BAR_HEIGHT - 4 };
-				SetTextColor(memDC, COL_TEXT);
-				DrawTextW(memDC, L"\uF048", -1, &prevR, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-				DrawTextW(memDC, g_state.isPlaying ? L"\uF04C" : L"\uF04B", -1,
-				          &playR, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-				DrawTextW(memDC, L"\uF051", -1, &nextR, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-				if (data) {
-					data->clickTargets.push_back({ prevR, "", 0 });
-					data->clickTargets.push_back({ playR, "", 1 });
-					data->clickTargets.push_back({ nextR, "", 2 });
-				}
-			}
-		}
-
 		// ================= CENTER SECTION =================
 		SYSTEMTIME st;
 		GetLocalTime(&st);
@@ -271,6 +218,44 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 			if (data) data->clickTargets.push_back({ pauseR, "command wm-toggle-pause", -1 });
 		}
 
+		if (g_state.hasSpotify) {
+			RECT nextR = drawRightItem(L"\uF051", COL_TEXT);
+			RECT playR = drawRightItem(g_state.isPlaying ? L"\uF04C" : L"\uF04B", COL_TEXT);
+			RECT prevR = drawRightItem(L"\uF048", COL_TEXT);
+			if (data) {
+				data->clickTargets.push_back({ nextR, "", 2 });
+				data->clickTargets.push_back({ playR, "", 1 });
+				data->clickTargets.push_back({ prevR, "", 0 });
+			}
+
+			if (g_state.trackText != g_lastTrack) {
+				g_lastTrack = g_state.trackText;
+				g_scrollOffset = 0.0f;
+			}
+
+			int boxW = 180;
+			RECT scrollBox = { rightX - boxW, 4, rightX, BAR_HEIGHT - 4 };
+			int textW = MeasureText(memDC, g_state.trackText);
+
+			HRGN clipRgn = CreateRectRgnIndirect(&scrollBox);
+			SelectClipRgn(memDC, clipRgn);
+			SetTextColor(memDC, COL_TEXT);
+
+			if (textW <= boxW) {
+				DrawTextW(memDC, g_state.trackText.c_str(), -1, &scrollBox, DT_RIGHT | DT_VCENTER | DT_SINGLELINE);
+			} else {
+				int totalSpan = textW + 40;
+				int offset = (int)g_scrollOffset % totalSpan;
+				RECT r1 = { scrollBox.left - offset, scrollBox.top, scrollBox.left - offset + textW, scrollBox.bottom };
+				RECT r2 = { r1.right + 40, scrollBox.top, r1.right + 40 + textW, scrollBox.bottom };
+				DrawTextW(memDC, g_state.trackText.c_str(), -1, &r1, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+				DrawTextW(memDC, g_state.trackText.c_str(), -1, &r2, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
+			}
+			SelectClipRgn(memDC, NULL);
+			DeleteObject(clipRgn);
+			rightX -= (boxW + 20);
+			drawRightItem(L"\uF1BC", COL_GREEN);
+		}
 		BitBlt(hdc, 0, 0, client.right, client.bottom, memDC, 0, 0, SRCCOPY);
 		SelectObject(memDC, oldFont);
 		DeleteObject(font);

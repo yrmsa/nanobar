@@ -112,7 +112,7 @@ static void GlazeWmWorker() {
             WinHttpCloseHandle(hRequest);
 
             if (g_hWebSocket) {
-                SendGlazeWmCommand("sub -e workspace_activated workspace_deactivated focus_changed tiling_direction_changed binding_modes_changed pause_changed config_changed");
+                SendGlazeWmCommand("sub -e workspace_activated workspace_deactivated focus_changed tiling_direction_changed binding_modes_changed pause_changed");
                 SendGlazeWmCommand("query monitors");
                 SendGlazeWmCommand("query tiling-direction");
                 SendGlazeWmCommand("query binding-modes");
