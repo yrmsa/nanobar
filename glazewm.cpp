@@ -9,8 +9,13 @@ static HINTERNET g_hWebSocket = NULL;
 static std::wstring ToWide(const std::string& s) {
     if (s.empty()) return L"";
     int len = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, NULL, 0);
-    std::wstring w(len - 1, 0);
-    MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, &w[0], len);
+    if (len <= 1) return L"";
+
+    // The size returned above includes the terminating null character.
+    // Allocate that character too, then remove it from the resulting string.
+    std::wstring w(len, L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, w.data(), len);
+    w.resize(len - 1);
     return w;
 }
 
@@ -112,7 +117,7 @@ static void GlazeWmWorker() {
             WinHttpCloseHandle(hRequest);
 
             if (g_hWebSocket) {
-                SendGlazeWmCommand("sub -e workspace_activated workspace_deactivated focus_changed tiling_direction_changed binding_modes_changed pause_changed");
+                SendGlazeWmCommand("sub -e workspace_activated workspace_deactivated focus_changed tiling_direction_changed binding_modes_changed pause_changed config_changed");
                 SendGlazeWmCommand("query monitors");
                 SendGlazeWmCommand("query tiling-direction");
                 SendGlazeWmCommand("query binding-modes");

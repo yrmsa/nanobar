@@ -26,7 +26,7 @@ struct AppState {
     bool isPaused = false;
     bool isHorizontal = true;
 
-    bool hasSpotify = false;
+    bool hasMedia = false;
     bool isPlaying = false;
     std::wstring trackText;
 

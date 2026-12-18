@@ -80,7 +80,7 @@ static void UpdateNetwork(std::wstring& iconOut, std::wstring& ssidOut) {
 static void FetchWeather() {
     HINTERNET hSession = WinHttpOpen(L"NanoBarWeather/1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, NULL, NULL, 0);
     if (!hSession) return;
-    HINTERNET hConnect = WinHttpConnect(hSession, L"https://open-meteo.com", INTERNET_DEFAULT_HTTPS_PORT, 0);
+    HINTERNET hConnect = WinHttpConnect(hSession, L"api.open-meteo.com", INTERNET_DEFAULT_HTTPS_PORT, 0);
     if (hConnect) {
         HINTERNET hRequest = WinHttpOpenRequest(
             hConnect, L"GET",

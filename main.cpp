@@ -129,8 +129,8 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 			int w = MeasureText(memDC, ws.displayName) + 16;
 			RECT pill = { leftX, 4, leftX + w, BAR_HEIGHT - 4 };
 
-			if (ws.hasFocus || ws.isDisplayed) {
-				DrawPill(memDC, pill, ws.hasFocus ? COL_ACCENT : COL_SURFACE);
+			if (ws.hasFocus) {
+				DrawPill(memDC, pill, COL_ACCENT);
 			}
 			SetTextColor(memDC, ws.hasFocus ? COL_DARK_TEXT : COL_TEXT);
 			DrawTextW(memDC, ws.displayName.c_str(), -1, &pill, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
@@ -218,7 +218,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 			if (data) data->clickTargets.push_back({ pauseR, "command wm-toggle-pause", -1 });
 		}
 
-		if (g_state.hasSpotify) {
+		if (g_state.hasMedia) {
 			RECT nextR = drawRightItem(L"\uF051", COL_TEXT);
 			RECT playR = drawRightItem(g_state.isPlaying ? L"\uF04C" : L"\uF04B", COL_TEXT);
 			RECT prevR = drawRightItem(L"\uF048", COL_TEXT);
