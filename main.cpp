@@ -100,8 +100,8 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 
 		// Change font name to your installed Nerd Font (e.g., L"JetBrainsMono Nerd Font")
 		HFONT font = CreateFontW(15, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
-		                         DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-		                         CLEARTYPE_QUALITY, DEFAULT_PITCH | FF_SWISS, L"JetBrainsMono Nerd Font");
+								 DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+								 CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, L"JetBrainsMono NF");
 		HFONT oldFont = (HFONT)SelectObject(memDC, font);
 		SetBkMode(memDC, TRANSPARENT);
 
