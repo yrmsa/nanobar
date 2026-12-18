@@ -9,13 +9,8 @@ static HINTERNET g_hWebSocket = NULL;
 static std::wstring ToWide(const std::string& s) {
     if (s.empty()) return L"";
     int len = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, NULL, 0);
-    if (len <= 1) return L"";
-
-    // The size returned above includes the terminating null character.
-    // Allocate that character too, then remove it from the resulting string.
-    std::wstring w(len, L'\0');
-    MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, w.data(), len);
-    w.resize(len - 1);
+    std::wstring w(len - 1, 0);
+    MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, &w[0], len);
     return w;
 }
 
