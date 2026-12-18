@@ -42,7 +42,9 @@ static void ParseMonitorsAndWorkspaces(const std::string& json) {
     size_t monPos = json.find("\"monitors\":[");
     if (monPos == std::string::npos) return;
 
+    bool foundMonitor = false;
     while ((monPos = json.find("\"type\":\"monitor\"", monPos)) != std::string::npos) {
+        foundMonitor = true;
         size_t nextMon = json.find("\"type\":\"monitor\"", monPos + 16);
         std::string monChunk = json.substr(monPos, nextMon == std::string::npos ? std::string::npos : nextMon - monPos);
 
@@ -67,7 +69,7 @@ static void ParseMonitorsAndWorkspaces(const std::string& json) {
         monPos += 16;
     }
 
-    if (!list.empty()) {
+    if (foundMonitor) {
         std::lock_guard<std::mutex> lock(g_stateMutex);
         g_state.workspaces = std::move(list);
     }
@@ -117,7 +119,7 @@ static void GlazeWmWorker() {
             WinHttpCloseHandle(hRequest);
 
             if (g_hWebSocket) {
-                SendGlazeWmCommand("sub -e workspace_activated workspace_deactivated focus_changed tiling_direction_changed binding_modes_changed pause_changed config_changed");
+                SendGlazeWmCommand("sub -e workspace_activated workspace_deactivated workspace_added workspace_removed focus_changed tiling_direction_changed binding_modes_changed pause_changed config_changed");
                 SendGlazeWmCommand("query monitors");
                 SendGlazeWmCommand("query tiling-direction");
                 SendGlazeWmCommand("query binding-modes");
