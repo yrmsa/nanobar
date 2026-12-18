@@ -109,8 +109,13 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 		std::lock_guard<std::mutex> lock(g_stateMutex);
 
 		// ================= LEFT SECTION (Monitor-Specific Workspaces) =================
-		int leftX = (client.right * 15) / 1000;
-		SetTextColor(memDC, COL_ACCENT);
+		
+		// if not using logo
+		int leftX = client.left + 12;
+
+		// if use logo
+		// int leftX = (client.right * 15) / 1000;
+		// SetTextColor(memDC, COL_ACCENT);
 		// RECT logoR = { leftX, 0, leftX + 24, BAR_HEIGHT };
 		// DrawTextW(memDC, L"\uF17A", -1, &logoR, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 		// leftX += 30;
