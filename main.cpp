@@ -109,16 +109,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 		std::lock_guard<std::mutex> lock(g_stateMutex);
 
 		// ================= LEFT SECTION (Monitor-Specific Workspaces) =================
-		
-		// if not using logo
 		int leftX = client.left + 12;
-
-		// if use logo
-		// int leftX = (client.right * 15) / 1000;
-		// SetTextColor(memDC, COL_ACCENT);
-		// RECT logoR = { leftX, 0, leftX + 24, BAR_HEIGHT };
-		// DrawTextW(memDC, L"\uF17A", -1, &logoR, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-		// leftX += 30;
 
 		int myMonX = data ? data->monitorX : 0;
 		bool hasMatchedAny = false;
@@ -137,6 +128,8 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 
 			if (ws.hasFocus) {
 				DrawPill(memDC, pill, COL_ACCENT);
+			} else if (ws.isDisplayed) {
+				DrawPill(memDC, pill, COL_SURFACE);
 			}
 			SetTextColor(memDC, ws.hasFocus ? COL_DARK_TEXT : COL_TEXT);
 			DrawTextW(memDC, ws.displayName.c_str(), -1, &pill, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
@@ -172,9 +165,11 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 					int totalSpan = textW + 40;
 					int offset = (int)g_scrollOffset % totalSpan;
 					RECT r1 = { scrollBox.left - offset, scrollBox.top,
-					            scrollBox.left - offset + textW, scrollBox.bottom };
+					            scrollBox.left - offset + textW, scrollBox.bottom
+					          };
 					RECT r2 = { r1.right + 40, scrollBox.top,
-					            r1.right + 40 + textW, scrollBox.bottom };
+					            r1.right + 40 + textW, scrollBox.bottom
+					          };
 					DrawTextW(memDC, g_state.trackText.c_str(), -1, &r1,
 					          DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 					DrawTextW(memDC, g_state.trackText.c_str(), -1, &r2,
@@ -288,13 +283,14 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 	}
 	return DefWindowProcW(hwnd, msg, wParam, lParam);
 }
+
 static BOOL CALLBACK MonitorEnumProc(HMONITOR, HDC, LPRECT lprcMonitor, LPARAM) {
 	int x = lprcMonitor->left;
 	int y = lprcMonitor->top;
 	int width = lprcMonitor->right - lprcMonitor->left;
 	BarWindowData* data = new BarWindowData{ x, {} };
 	HWND hwnd = CreateWindowExW(
-	                WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, // Normal Z-order so apps overlap on top
+	                WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
 	                L"NanoBarClass", L"NanoBar",
 	                WS_POPUP | WS_VISIBLE,
 	                x, y, width, BAR_HEIGHT,

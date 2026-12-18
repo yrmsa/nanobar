@@ -11,8 +11,6 @@ static std::wstring ToWide(const std::string& s) {
     int len = MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, NULL, 0);
     if (len <= 1) return L"";
 
-    // The size returned above includes the terminating null character.
-    // Allocate that character too, then remove it from the resulting string.
     std::wstring w(len, L'\0');
     MultiByteToWideChar(CP_UTF8, 0, s.c_str(), -1, w.data(), len);
     w.resize(len - 1);
@@ -48,20 +46,25 @@ static void ParseMonitorsAndWorkspaces(const std::string& json) {
         size_t nextMon = json.find("\"type\":\"monitor\"", monPos + 16);
         std::string monChunk = json.substr(monPos, nextMon == std::string::npos ? std::string::npos : nextMon - monPos);
 
-        int monX = ExtractInt(monChunk, "x");
+        size_t monChildren = monChunk.find("\"children\":");
+        std::string monHeader = (monChildren == std::string::npos) ? monChunk : monChunk.substr(0, monChildren);
+        int monX = ExtractInt(monHeader, "x");
 
         size_t wsPos = 0;
         while ((wsPos = monChunk.find("\"type\":\"workspace\"", wsPos)) != std::string::npos) {
             size_t nextWs = monChunk.find("\"type\":\"workspace\"", wsPos + 18);
             std::string wsChunk = monChunk.substr(wsPos, nextWs == std::string::npos ? std::string::npos : nextWs - wsPos);
 
+            size_t wsChildren = wsChunk.find("\"children\":");
+            std::string wsHeader = (wsChildren == std::string::npos) ? wsChunk : wsChunk.substr(0, wsChildren);
+
             Workspace ws;
-            ws.name = ToWide(ExtractString(wsChunk, "name"));
-            std::string disp = ExtractString(wsChunk, "displayName");
+            ws.name = ToWide(ExtractString(wsHeader, "name"));
+            std::string disp = ExtractString(wsHeader, "displayName");
             ws.displayName = disp.empty() ? ws.name : ToWide(disp);
             ws.monitorX = monX;
-            ws.hasFocus = (wsChunk.find("\"hasFocus\":true") != std::string::npos);
-            ws.isDisplayed = (wsChunk.find("\"isDisplayed\":true") != std::string::npos);
+            ws.hasFocus = (wsHeader.find("\"hasFocus\":true") != std::string::npos);
+            ws.isDisplayed = (wsHeader.find("\"isDisplayed\":true") != std::string::npos);
 
             if (!ws.name.empty()) list.push_back(ws);
             wsPos += 18;
@@ -134,7 +137,22 @@ static void GlazeWmWorker() {
                     msgBuffer.append(buf, bytesRead);
 
                     if (bufType == WINHTTP_WEB_SOCKET_UTF8_MESSAGE_BUFFER_TYPE) {
-                        if (msgBuffer.find("\"monitors\"") != std::string::npos) {
+                        if (msgBuffer.find("\"messageType\":\"event_subscription\"") != std::string::npos ||
+                            msgBuffer.find("\"eventType\"") != std::string::npos) {
+
+                            if (msgBuffer.find("pause_changed") != std::string::npos) {
+                                std::lock_guard<std::mutex> lock(g_stateMutex);
+                                g_state.isPaused = (msgBuffer.find("\"isPaused\":true") != std::string::npos);
+                            }
+
+                            if (msgBuffer.find("workspace_activated") != std::string::npos) {
+                                Sleep(50);
+                            }
+
+                            SendGlazeWmCommand("query monitors");
+                            SendGlazeWmCommand("query tiling-direction");
+                            SendGlazeWmCommand("query binding-modes");
+                        } else if (msgBuffer.find("\"monitors\"") != std::string::npos) {
                             ParseMonitorsAndWorkspaces(msgBuffer);
                         } else if (msgBuffer.find("\"tilingDirection\"") != std::string::npos) {
                             std::lock_guard<std::mutex> lock(g_stateMutex);
@@ -144,11 +162,8 @@ static void GlazeWmWorker() {
                         } else if (msgBuffer.find("\"isPaused\"") != std::string::npos) {
                             std::lock_guard<std::mutex> lock(g_stateMutex);
                             g_state.isPaused = (msgBuffer.find("\"isPaused\":true") != std::string::npos);
-                        } else if (msgBuffer.find("\"eventType\"") != std::string::npos) {
-                            SendGlazeWmCommand("query monitors");
-                            SendGlazeWmCommand("query tiling-direction");
-                            SendGlazeWmCommand("query binding-modes");
                         }
+
                         InvalidateAllBars();
                         msgBuffer.clear();
                     }
