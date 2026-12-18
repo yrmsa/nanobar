@@ -1,0 +1,13 @@
+name: Build NanoBar
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ilammy/msvc-dev-cmd@v1
+      - run: cl /std:c++20 /O2 /EHsc main.cpp glazewm.cpp media.cpp sysinfo.cpp /Fe:nanobar.exe /link /SUBSYSTEM:WINDOWS windowsapp.lib
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nanobar-windows-x64
+          path: nanobar.exe
