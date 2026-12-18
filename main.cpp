@@ -11,14 +11,15 @@ static HINSTANCE g_hInst = NULL;
 
 const int BAR_HEIGHT = 36;
 
-const COLORREF COL_BG          = RGB(24, 24, 37);
-const COLORREF COL_SURFACE     = RGB(49, 50, 68);
-const COLORREF COL_ACCENT      = RGB(137, 180, 250);
-const COLORREF COL_PAUSED      = RGB(243, 139, 168);
-const COLORREF COL_HIGH        = RGB(243, 139, 168);
-const COLORREF COL_GREEN       = RGB(166, 227, 161);
-const COLORREF COL_TEXT        = RGB(205, 214, 244);
-const COLORREF COL_DARK_TEXT   = RGB(17, 17, 27);
+// Tokyo Night palette, matching zebar-reference/styles.css.
+const COLORREF COL_BG          = RGB(13, 14, 22);
+const COLORREF COL_SURFACE     = RGB(34, 37, 55); // #414868 at 40% over COL_BG
+const COLORREF COL_ACCENT      = RGB(122, 162, 247);
+const COLORREF COL_PAUSED      = RGB(247, 118, 142);
+const COLORREF COL_HIGH        = RGB(247, 118, 142);
+const COLORREF COL_GREEN       = RGB(158, 206, 106);
+const COLORREF COL_TEXT        = RGB(169, 177, 214);
+const COLORREF COL_DARK_TEXT   = RGB(13, 14, 22);
 
 struct ClickTarget {
 	RECT bounds;
@@ -99,7 +100,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 
 		HFONT font = CreateFontW(-13, 0, 0, 0, FW_NORMAL, FALSE, FALSE, FALSE,
 		                         DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-		                         CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, L"JetBrainsMono NF");
+		                         CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, L"JetBrainsMono Nerd Font");
 		HFONT oldFont = (HFONT)SelectObject(memDC, font);
 		SetBkMode(memDC, TRANSPARENT);
 
@@ -107,7 +108,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 		std::lock_guard<std::mutex> lock(g_stateMutex);
 
 		// ================= LEFT SECTION (Monitor-Specific Workspaces) =================
-		int leftX = 12;
+		int leftX = (client.right * 15) / 1000;
 		SetTextColor(memDC, COL_ACCENT);
 		RECT logoR = { leftX, 0, leftX + 24, BAR_HEIGHT };
 		DrawTextW(memDC, L"\uF17A", -1, &logoR, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
@@ -125,7 +126,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 		for (const auto& ws : g_state.workspaces) {
 			if (hasMatchedAny && ws.monitorX != myMonX) continue;
 
-			int w = MeasureText(memDC, ws.displayName) + 18;
+			int w = MeasureText(memDC, ws.displayName) + 16;
 			RECT pill = { leftX, 4, leftX + w, BAR_HEIGHT - 4 };
 
 			if (ws.hasFocus || ws.isDisplayed) {
@@ -138,7 +139,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 				std::string n(ws.name.begin(), ws.name.end());
 				data->clickTargets.push_back({ pill, "command focus --workspace " + n, -1 });
 			}
-			leftX += w + 6;
+			leftX += w + 4;
 		}
 
 		// ================= CENTER SECTION =================
@@ -160,7 +161,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 			if (hasBg) DrawPill(memDC, r, bg);
 			SetTextColor(memDC, col);
 			DrawTextW(memDC, txt.c_str(), -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-			rightX -= (w + 10);
+			rightX -= (w + 20);
 			return r;
 		};
 
@@ -232,7 +233,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 				g_scrollOffset = 0.0f;
 			}
 
-			int boxW = 150;
+			int boxW = 180;
 			RECT scrollBox = { rightX - boxW, 4, rightX, BAR_HEIGHT - 4 };
 			int textW = MeasureText(memDC, g_state.trackText);
 
@@ -252,7 +253,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 			}
 			SelectClipRgn(memDC, NULL);
 			DeleteObject(clipRgn);
-			rightX -= (boxW + 6);
+			rightX -= (boxW + 20);
 			drawRightItem(L"\uF1BC", COL_GREEN);
 		}
 		BitBlt(hdc, 0, 0, client.right, client.bottom, memDC, 0, 0, SRCCOPY);
