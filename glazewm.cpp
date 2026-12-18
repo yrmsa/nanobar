@@ -42,9 +42,7 @@ static void ParseMonitorsAndWorkspaces(const std::string& json) {
     size_t monPos = json.find("\"monitors\":[");
     if (monPos == std::string::npos) return;
 
-    bool foundMonitor = false;
     while ((monPos = json.find("\"type\":\"monitor\"", monPos)) != std::string::npos) {
-        foundMonitor = true;
         size_t nextMon = json.find("\"type\":\"monitor\"", monPos + 16);
         std::string monChunk = json.substr(monPos, nextMon == std::string::npos ? std::string::npos : nextMon - monPos);
 
@@ -69,7 +67,7 @@ static void ParseMonitorsAndWorkspaces(const std::string& json) {
         monPos += 16;
     }
 
-    if (foundMonitor) {
+    if (!list.empty()) {
         std::lock_guard<std::mutex> lock(g_stateMutex);
         g_state.workspaces = std::move(list);
     }
