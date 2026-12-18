@@ -130,8 +130,8 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 			int w = MeasureText(memDC, ws.displayName) + 16;
 			RECT pill = { leftX, 4, leftX + w, BAR_HEIGHT - 4 };
 
-			if (ws.hasFocus || ws.isDisplayed) {
-				DrawPill(memDC, pill, ws.hasFocus ? COL_ACCENT : COL_SURFACE);
+			if (ws.hasFocus) {
+				DrawPill(memDC, pill, COL_ACCENT);
 			}
 			SetTextColor(memDC, ws.hasFocus ? COL_DARK_TEXT : COL_TEXT);
 			DrawTextW(memDC, ws.displayName.c_str(), -1, &pill, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
