@@ -10,31 +10,27 @@
 struct Workspace {
     std::wstring name;
     std::wstring displayName;
+    int monitorX = 0; // Left X coordinate of the monitor this workspace belongs to
     bool hasFocus = false;
     bool isDisplayed = false;
-    RECT bounds = {0, 0, 0, 0};
 };
 
 struct BindingMode {
     std::wstring name;
     std::wstring displayName;
-    RECT bounds = {0, 0, 0, 0};
 };
 
 struct AppState {
-    // GlazeWM
     std::vector<Workspace> workspaces;
     std::vector<BindingMode> bindingModes;
     bool isPaused = false;
     bool isHorizontal = true;
 
-    // Spotify Media
     bool hasSpotify = false;
     bool isPlaying = false;
     std::wstring trackText;
 
-    // System Info
-    std::wstring netIcon = L"\uF1EB"; // Wi-Fi fallback
+    std::wstring netIcon = L"\uF1EB";
     std::wstring ssid;
     int ramPercent = 0;
     int cpuPercent = 0;
@@ -47,25 +43,13 @@ struct AppState {
     bool hasWeather = false;
 };
 
-// Interactive Hitboxes for Mouse Clicks
-struct Hitboxes {
-    RECT pausedBtn = {0};
-    RECT tilingBtn = {0};
-    RECT mediaPrev = {0};
-    RECT mediaPlay = {0};
-    RECT mediaNext = {0};
-};
-
 extern std::mutex g_stateMutex;
 extern AppState g_state;
-extern Hitboxes g_hitboxes;
-extern HWND g_hwnd;
+extern std::vector<HWND> g_hwnds;
 
-// Thread entry points & actions
+void InvalidateAllBars();
 void StartGlazeWmThread();
 void SendGlazeWmCommand(const std::string& cmd);
-
 void StartMediaThread();
-void MediaAction(int action); // 0 = prev, 1 = toggle, 2 = next
-
+void MediaAction(int action);
 void StartSysInfoThread();

@@ -6,12 +6,11 @@
 
 std::mutex g_stateMutex;
 AppState g_state;
-Hitboxes g_hitboxes;
-HWND g_hwnd = NULL;
+std::vector<HWND> g_hwnds;
+static HINSTANCE g_hInst = NULL;
 
-const int BAR_HEIGHT = 32;
+const int BAR_HEIGHT = 36;
 
-// Catppuccin Mocha-inspired palette matching typical Zebar configs
 const COLORREF COL_BG          = RGB(24, 24, 37);
 const COLORREF COL_SURFACE     = RGB(49, 50, 68);
 const COLORREF COL_ACCENT      = RGB(137, 180, 250);
@@ -21,9 +20,25 @@ const COLORREF COL_GREEN       = RGB(166, 227, 161);
 const COLORREF COL_TEXT        = RGB(205, 214, 244);
 const COLORREF COL_DARK_TEXT   = RGB(17, 17, 27);
 
-// Marquee state
+struct ClickTarget {
+	RECT bounds;
+	std::string command;
+	int mediaAction = -1;
+};
+
+struct BarWindowData {
+	int monitorX = 0;
+	std::vector<ClickTarget> clickTargets;
+};
+
 static float g_scrollOffset = 0.0f;
 static std::wstring g_lastTrack;
+
+void InvalidateAllBars() {
+	for (HWND h : g_hwnds) {
+		if (IsWindow(h)) InvalidateRect(h, NULL, FALSE);
+	}
+}
 
 static void DrawPill(HDC hdc, RECT r, COLORREF bg, int radius = 6) {
 	HBRUSH brush = CreateSolidBrush(bg);
@@ -42,44 +57,28 @@ static int MeasureText(HDC hdc, const std::wstring& txt) {
 }
 
 LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
-	switch (msg) {
-	case WM_CREATE:
-		SetTimer(hwnd, 1, 33, NULL); // ~30 FPS for smooth Spotify marquee
-		return 0;
+	BarWindowData* data = reinterpret_cast<BarWindowData*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
 
-	case WM_TIMER:
-		g_scrollOffset += 50.0f * 0.033f; // 50px per second matching your CSS
-		InvalidateRect(hwnd, NULL, FALSE);
+	switch (msg) {
+	case WM_NCCREATE: {
+		CREATESTRUCTW* cs = reinterpret_cast<CREATESTRUCTW*>(lParam);
+		SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(cs->lpCreateParams));
+		return TRUE;
+	}
+
+	case WM_NCDESTROY:
+		delete data;
 		return 0;
 
 	case WM_LBUTTONDOWN: {
+		if (!data) return 0;
 		POINT pt = { LOWORD(lParam), HIWORD(lParam) };
-		std::lock_guard<std::mutex> lock(g_stateMutex);
-
-		for (const auto& ws : g_state.workspaces) {
-			if (PtInRect(&ws.bounds, pt)) {
-				std::string n(ws.name.begin(), ws.name.end());
-				SendGlazeWmCommand("command focus --workspace " + n);
+		for (const auto& t : data->clickTargets) {
+			if (PtInRect(&t.bounds, pt)) {
+				if (t.mediaAction >= 0) MediaAction(t.mediaAction);
+				else if (!t.command.empty()) SendGlazeWmCommand(t.command);
 				return 0;
 			}
-		}
-		for (const auto& bm : g_state.bindingModes) {
-			if (PtInRect(&bm.bounds, pt)) {
-				std::string n(bm.name.begin(), bm.name.end());
-				SendGlazeWmCommand("command wm-disable-binding-mode --name " + n);
-				return 0;
-			}
-		}
-		if (PtInRect(&g_hitboxes.pausedBtn, pt)) {
-			SendGlazeWmCommand("command wm-toggle-pause");
-		} else if (PtInRect(&g_hitboxes.tilingBtn, pt)) {
-			SendGlazeWmCommand("command toggle-tiling-direction");
-		} else if (PtInRect(&g_hitboxes.mediaPrev, pt)) {
-			MediaAction(0);
-		} else if (PtInRect(&g_hitboxes.mediaPlay, pt)) {
-			MediaAction(1);
-		} else if (PtInRect(&g_hitboxes.mediaNext, pt)) {
-			MediaAction(2);
 		}
 		return 0;
 	}
@@ -98,32 +97,47 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 		FillRect(memDC, &client, bgBrush);
 		DeleteObject(bgBrush);
 
-		// Change font name to your installed Nerd Font (e.g., L"JetBrainsMono Nerd Font")
-		HFONT font = CreateFontW(15, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
-								 DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-								 CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, L"JetBrainsMono NF");
+		HFONT font = CreateFontW(-20, 0, 0, 0, FW_SEMIBOLD, FALSE, FALSE, FALSE,
+		                         DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
+		                         CLEARTYPE_QUALITY, FIXED_PITCH | FF_MODERN, L"JetBrainsMono Nerd Font");
 		HFONT oldFont = (HFONT)SelectObject(memDC, font);
 		SetBkMode(memDC, TRANSPARENT);
 
+		if (data) data->clickTargets.clear();
 		std::lock_guard<std::mutex> lock(g_stateMutex);
 
-		// ================= LEFT SECTION =================
+		// ================= LEFT SECTION (Monitor-Specific Workspaces) =================
 		int leftX = 12;
 		SetTextColor(memDC, COL_ACCENT);
-		RECT logoR = { leftX, 0, leftX + 20, BAR_HEIGHT };
+		RECT logoR = { leftX, 0, leftX + 24, BAR_HEIGHT };
 		DrawTextW(memDC, L"\uF17A", -1, &logoR, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
-		leftX += 26;
+		leftX += 30;
 
-		for (auto& ws : g_state.workspaces) {
-			int w = MeasureText(memDC, ws.displayName) + 16;
-			RECT pill = { leftX, 5, leftX + w, BAR_HEIGHT - 5 };
-			ws.bounds = pill;
+		int myMonX = data ? data->monitorX : 0;
+		bool hasMatchedAny = false;
+		for (const auto& ws : g_state.workspaces) {
+			if (ws.monitorX == myMonX) {
+				hasMatchedAny = true;
+				break;
+			}
+		}
+
+		for (const auto& ws : g_state.workspaces) {
+			if (hasMatchedAny && ws.monitorX != myMonX) continue;
+
+			int w = MeasureText(memDC, ws.displayName) + 18;
+			RECT pill = { leftX, 4, leftX + w, BAR_HEIGHT - 4 };
 
 			if (ws.hasFocus || ws.isDisplayed) {
 				DrawPill(memDC, pill, ws.hasFocus ? COL_ACCENT : COL_SURFACE);
 			}
 			SetTextColor(memDC, ws.hasFocus ? COL_DARK_TEXT : COL_TEXT);
 			DrawTextW(memDC, ws.displayName.c_str(), -1, &pill, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
+
+			if (data) {
+				std::string n(ws.name.begin(), ws.name.end());
+				data->clickTargets.push_back({ pill, "command focus --workspace " + n, -1 });
+			}
 			leftX += w + 6;
 		}
 
@@ -138,11 +152,11 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 		SetTextColor(memDC, COL_TEXT);
 		DrawTextW(memDC, centerBuf, -1, &client, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 
-		// ================= RIGHT SECTION (Drawn Right-to-Left) =================
+		// ================= RIGHT SECTION =================
 		int rightX = client.right - 12;
 		auto drawRightItem = [&](const std::wstring& txt, COLORREF col, COLORREF bg = 0, bool hasBg = false) -> RECT {
-			int w = MeasureText(memDC, txt) + (hasBg ? 14 : 4);
-			RECT r = { rightX - w, 5, rightX, BAR_HEIGHT - 5 };
+			int w = MeasureText(memDC, txt) + (hasBg ? 16 : 6);
+			RECT r = { rightX - w, 4, rightX, BAR_HEIGHT - 4 };
 			if (hasBg) DrawPill(memDC, r, bg);
 			SetTextColor(memDC, col);
 			DrawTextW(memDC, txt.c_str(), -1, &r, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
@@ -150,14 +164,12 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 			return r;
 		};
 
-		// 1. Weather
 		if (g_state.hasWeather) {
 			wchar_t wBuf[32];
 			swprintf_s(wBuf, L"%s %d\u00B0C", g_state.weatherIcon.c_str(), g_state.weatherTempC);
 			drawRightItem(wBuf, COL_TEXT);
 		}
 
-		// 2. Battery
 		if (g_state.hasBattery) {
 			const wchar_t* batIcon = L"\uF240";
 			if (g_state.batteryPercent <= 20) batIcon = L"\uF244";
@@ -173,52 +185,55 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 			drawRightItem(bBuf, COL_TEXT);
 		}
 
-		// 3. GPU (Usage only, no temperature)
 		wchar_t gpuBuf[32];
 		swprintf_s(gpuBuf, L"\uF2DB %d%%", g_state.gpuPercent);
 		drawRightItem(gpuBuf, g_state.gpuPercent > 85 ? COL_HIGH : COL_TEXT);
 
-		// 4. CPU (Usage only, no temperature)
 		wchar_t cpuBuf[32];
 		swprintf_s(cpuBuf, L"\uF4BC %d%%", g_state.cpuPercent);
 		drawRightItem(cpuBuf, g_state.cpuPercent > 85 ? COL_HIGH : COL_TEXT);
 
-		// 5. RAM
 		wchar_t ramBuf[32];
 		swprintf_s(ramBuf, L"\uE266 %d%%", g_state.ramPercent);
 		drawRightItem(ramBuf, COL_TEXT);
 
-		// 6. Network
 		std::wstring netStr = g_state.netIcon;
 		if (!g_state.ssid.empty()) netStr += L" " + g_state.ssid;
 		drawRightItem(netStr, COL_TEXT);
 
-		// 7. GlazeWM Tiling Direction, Binding Modes & Pause
-		g_hitboxes.tilingBtn = drawRightItem(g_state.isHorizontal ? L"\uF07E" : L"\uF07D", COL_TEXT, COL_SURFACE, true);
+		RECT tilingR = drawRightItem(g_state.isHorizontal ? L"\uF07E" : L"\uF07D", COL_TEXT, COL_SURFACE, true);
+		if (data) data->clickTargets.push_back({ tilingR, "command toggle-tiling-direction", -1 });
 
-		for (auto& bm : g_state.bindingModes) {
-			bm.bounds = drawRightItem(bm.displayName, COL_DARK_TEXT, COL_ACCENT, true);
+		for (const auto& bm : g_state.bindingModes) {
+			RECT bmR = drawRightItem(bm.displayName, COL_DARK_TEXT, COL_ACCENT, true);
+			if (data) {
+				std::string n(bm.name.begin(), bm.name.end());
+				data->clickTargets.push_back({ bmR, "command wm-disable-binding-mode --name " + n, -1 });
+			}
 		}
 
 		if (g_state.isPaused) {
-			g_hitboxes.pausedBtn = drawRightItem(L"PAUSED", COL_DARK_TEXT, COL_PAUSED, true);
-		} else {
-			g_hitboxes.pausedBtn = {0};
+			RECT pauseR = drawRightItem(L"PAUSED", COL_DARK_TEXT, COL_PAUSED, true);
+			if (data) data->clickTargets.push_back({ pauseR, "command wm-toggle-pause", -1 });
 		}
 
-		// 8. Spotify Media Controls + Marquee
 		if (g_state.hasSpotify) {
-			g_hitboxes.mediaNext = drawRightItem(L"\uF051", COL_TEXT);
-			g_hitboxes.mediaPlay = drawRightItem(g_state.isPlaying ? L"\uF04C" : L"\uF04B", COL_TEXT);
-			g_hitboxes.mediaPrev = drawRightItem(L"\uF048", COL_TEXT);
+			RECT nextR = drawRightItem(L"\uF051", COL_TEXT);
+			RECT playR = drawRightItem(g_state.isPlaying ? L"\uF04C" : L"\uF04B", COL_TEXT);
+			RECT prevR = drawRightItem(L"\uF048", COL_TEXT);
+			if (data) {
+				data->clickTargets.push_back({ nextR, "", 2 });
+				data->clickTargets.push_back({ playR, "", 1 });
+				data->clickTargets.push_back({ prevR, "", 0 });
+			}
 
 			if (g_state.trackText != g_lastTrack) {
 				g_lastTrack = g_state.trackText;
 				g_scrollOffset = 0.0f;
 			}
 
-			int boxW = 140;
-			RECT scrollBox = { rightX - boxW, 5, rightX, BAR_HEIGHT - 5 };
+			int boxW = 150;
+			RECT scrollBox = { rightX - boxW, 4, rightX, BAR_HEIGHT - 4 };
 			int textW = MeasureText(memDC, g_state.trackText);
 
 			HRGN clipRgn = CreateRectRgnIndirect(&scrollBox);
@@ -238,9 +253,7 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 			SelectClipRgn(memDC, NULL);
 			DeleteObject(clipRgn);
 			rightX -= (boxW + 6);
-			drawRightItem(L"\uF1BC", COL_GREEN); // Spotify Icon
-		} else {
-			g_hitboxes.mediaPrev = g_hitboxes.mediaPlay = g_hitboxes.mediaNext = {0};
+			drawRightItem(L"\uF1BC", COL_GREEN);
 		}
 		BitBlt(hdc, 0, 0, client.right, client.bottom, memDC, 0, 0, SRCCOPY);
 		SelectObject(memDC, oldFont);
@@ -251,13 +264,48 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 		EndPaint(hwnd, &ps);
 		return 0;
 	}
-	case WM_DESTROY:
+	}
+	return DefWindowProcW(hwnd, msg, wParam, lParam);
+}
+static BOOL CALLBACK MonitorEnumProc(HMONITOR, HDC, LPRECT lprcMonitor, LPARAM) {
+	int x = lprcMonitor->left;
+	int y = lprcMonitor->top;
+	int width = lprcMonitor->right - lprcMonitor->left;
+	BarWindowData* data = new BarWindowData{ x, {} };
+	HWND hwnd = CreateWindowExW(
+	                WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, // Normal Z-order so apps overlap on top
+	                L"NanoBarClass", L"NanoBar",
+	                WS_POPUP | WS_VISIBLE,
+	                x, y, width, BAR_HEIGHT,
+	                NULL, NULL, g_hInst, data
+	            );
+	if (hwnd) g_hwnds.push_back(hwnd);
+	return TRUE;
+}
+static void RebuildBars() {
+	for (HWND h : g_hwnds) {
+		if (IsWindow(h)) DestroyWindow(h);
+	}
+	g_hwnds.clear();
+	EnumDisplayMonitors(NULL, NULL, MonitorEnumProc, 0);
+}
+LRESULT CALLBACK ManagerWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
+	if (msg == WM_TIMER) {
+		g_scrollOffset += 50.0f * 0.033f;
+		InvalidateAllBars();
+		return 0;
+	} else if (msg == WM_DISPLAYCHANGE) {
+		RebuildBars();
+		SendGlazeWmCommand("query monitors");
+		return 0;
+	} else if (msg == WM_DESTROY) {
 		PostQuitMessage(0);
 		return 0;
 	}
 	return DefWindowProcW(hwnd, msg, wParam, lParam);
 }
 int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
+	g_hInst = hInstance;
 	SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
 	WNDCLASSW wc = {};
 	wc.lpfnWndProc = WndProc;
@@ -265,14 +313,14 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
 	wc.lpszClassName = L"NanoBarClass";
 	wc.hCursor = LoadCursor(NULL, IDC_HAND);
 	RegisterClassW(&wc);
-	int screenWidth = GetSystemMetrics(SM_CXSCREEN);
-	g_hwnd = CreateWindowExW(
-	             WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
-	             L"NanoBarClass", L"NanoBar",
-	             WS_POPUP | WS_VISIBLE,
-	             0, 0, screenWidth, BAR_HEIGHT,
-	             NULL, NULL, hInstance, NULL
-	         );
+	WNDCLASSW mgrWc = {};
+	mgrWc.lpfnWndProc = ManagerWndProc;
+	mgrWc.hInstance = hInstance;
+	mgrWc.lpszClassName = L"NanoBarMgrClass";
+	RegisterClassW(&mgrWc);
+	HWND mgrHwnd = CreateWindowExW(0, L"NanoBarMgrClass", L"NanoBarMgr", 0, 0, 0, 0, 0, HWND_MESSAGE, NULL, hInstance, NULL);
+	SetTimer(mgrHwnd, 1, 33, NULL);
+	RebuildBars();
 	StartGlazeWmThread();
 	StartMediaThread();
 	StartSysInfoThread();
