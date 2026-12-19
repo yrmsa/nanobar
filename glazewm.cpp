@@ -35,6 +35,54 @@ static int ExtractInt(const std::string& obj, const std::string& key) {
     try { return std::stoi(obj.substr(pos)); } catch (...) { return 0; }
 }
 
+static bool ExtractBool(const std::string& obj, const std::string& key) {
+    std::string pattern = "\"" + key + "\":";
+    size_t pos = obj.find(pattern);
+    if (pos == std::string::npos) return false;
+    pos += pattern.length();
+    while (pos < obj.size() && (obj[pos] == ' ' || obj[pos] == '\t' || obj[pos] == '\r' || obj[pos] == '\n')) {
+        ++pos;
+    }
+    return obj.compare(pos, 4, "true") == 0;
+}
+
+static std::string StripChildrenArray(const std::string& obj) {
+    size_t pos = obj.find("\"children\":");
+    if (pos == std::string::npos) return obj;
+
+    size_t bracketStart = obj.find('[', pos);
+    if (bracketStart == std::string::npos) return obj.substr(0, pos);
+
+    int depth = 0;
+    bool inString = false;
+    size_t i = bracketStart;
+
+    for (; i < obj.size(); ++i) {
+        char c = obj[i];
+        if (inString) {
+            if (c == '\\') {
+                ++i; // Skip escaped character (\" or \\)
+            } else if (c == '"') {
+                inString = false;
+            }
+        } else {
+            if (c == '"') {
+                inString = true;
+            } else if (c == '[') {
+                ++depth;
+            } else if (c == ']') {
+                --depth;
+                if (depth == 0) break;
+            }
+        }
+    }
+
+    if (i < obj.size()) {
+        return obj.substr(0, pos) + obj.substr(i + 1);
+    }
+    return obj.substr(0, pos);
+}
+
 static void ParseMonitorsAndWorkspaces(const std::string& json) {
     std::vector<Workspace> list;
     size_t monPos = json.find("\"monitors\":[");
@@ -46,8 +94,7 @@ static void ParseMonitorsAndWorkspaces(const std::string& json) {
         size_t nextMon = json.find("\"type\":\"monitor\"", monPos + 16);
         std::string monChunk = json.substr(monPos, nextMon == std::string::npos ? std::string::npos : nextMon - monPos);
 
-        size_t monChildren = monChunk.find("\"children\":");
-        std::string monHeader = (monChildren == std::string::npos) ? monChunk : monChunk.substr(0, monChildren);
+        std::string monHeader = StripChildrenArray(monChunk);
         int monX = ExtractInt(monHeader, "x");
 
         size_t wsPos = 0;
@@ -55,16 +102,15 @@ static void ParseMonitorsAndWorkspaces(const std::string& json) {
             size_t nextWs = monChunk.find("\"type\":\"workspace\"", wsPos + 18);
             std::string wsChunk = monChunk.substr(wsPos, nextWs == std::string::npos ? std::string::npos : nextWs - wsPos);
 
-            size_t wsChildren = wsChunk.find("\"children\":");
-            std::string wsHeader = (wsChildren == std::string::npos) ? wsChunk : wsChunk.substr(0, wsChildren);
+            std::string wsHeader = StripChildrenArray(wsChunk);
 
             Workspace ws;
             ws.name = ToWide(ExtractString(wsHeader, "name"));
             std::string disp = ExtractString(wsHeader, "displayName");
             ws.displayName = disp.empty() ? ws.name : ToWide(disp);
             ws.monitorX = monX;
-            ws.hasFocus = (wsHeader.find("\"hasFocus\":true") != std::string::npos);
-            ws.isDisplayed = (wsHeader.find("\"isDisplayed\":true") != std::string::npos);
+            ws.hasFocus = ExtractBool(wsHeader, "hasFocus");
+            ws.isDisplayed = ExtractBool(wsHeader, "isDisplayed");
 
             if (!ws.name.empty()) list.push_back(ws);
             wsPos += 18;

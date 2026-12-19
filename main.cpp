@@ -150,6 +150,8 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 				: (ws.isDisplayed && ws.monitorX == focusedMonitorX);
 			if (isFocused) {
 				DrawPill(memDC, pill, COL_ACCENT);
+			} else if (ws.isDisplayed) {
+				DrawPill(memDC, pill, COL_SURFACE);
 			}
 			SetTextColor(memDC, isFocused ? COL_DARK_TEXT : COL_TEXT);
 			DrawTextW(memDC, ws.displayName.c_str(), -1, &pill, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
