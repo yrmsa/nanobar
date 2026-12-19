@@ -112,6 +112,25 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 		int leftX = client.left + 12;
 
 		int myMonX = data ? data->monitorX : 0;
+		bool hasReportedFocus = false;
+		for (const auto& ws : g_state.workspaces) {
+			if (ws.hasFocus) {
+				hasReportedFocus = true;
+				break;
+			}
+		}
+
+		// Some GlazeWM versions do not include hasFocus in query monitors.
+		// In that case, use the monitor containing the foreground window and
+		// highlight only its displayed workspace.
+		int focusedMonitorX = myMonX;
+		HWND foreground = GetForegroundWindow();
+		HMONITOR focusedMonitor = MonitorFromWindow(foreground, MONITOR_DEFAULTTONEAREST);
+		MONITORINFO focusedInfo = { sizeof(focusedInfo) };
+		if (focusedMonitor && GetMonitorInfoW(focusedMonitor, &focusedInfo)) {
+			focusedMonitorX = focusedInfo.rcMonitor.left;
+		}
+
 		bool hasMatchedAny = false;
 		for (const auto& ws : g_state.workspaces) {
 			if (ws.monitorX == myMonX) {
@@ -126,13 +145,13 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 			int w = MeasureText(memDC, ws.displayName) + 16;
 			RECT pill = { leftX, 4, leftX + w, BAR_HEIGHT - 4 };
 
-			// Only the workspace with keyboard focus gets the highlighted pill.
-			// isDisplayed is intentionally not used here because each monitor
-			// can have a displayed workspace.
-			if (ws.hasFocus) {
+			bool isFocused = hasReportedFocus
+				? ws.hasFocus
+				: (ws.isDisplayed && ws.monitorX == focusedMonitorX);
+			if (isFocused) {
 				DrawPill(memDC, pill, COL_ACCENT);
 			}
-			SetTextColor(memDC, ws.hasFocus ? COL_DARK_TEXT : COL_TEXT);
+			SetTextColor(memDC, isFocused ? COL_DARK_TEXT : COL_TEXT);
 			DrawTextW(memDC, ws.displayName.c_str(), -1, &pill, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
 
 			if (data) {
