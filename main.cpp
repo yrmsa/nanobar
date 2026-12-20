@@ -1,9 +1,11 @@
 #include "state.hpp"
 #include <algorithm>
 #include <cstdio>
+#include <shellapi.h>
 
 #pragma comment(lib, "gdi32.lib")
 #pragma comment(lib, "user32.lib")
+#pragma comment(lib, "shell32.lib")
 
 std::mutex g_stateMutex;
 AppState g_state;
@@ -11,6 +13,7 @@ std::vector<HWND> g_hwnds;
 static HINSTANCE g_hInst = NULL;
 
 const int BAR_HEIGHT = 36;
+const UINT WM_APPBAR_CALLBACK = WM_USER + 100;
 
 // Tokyo Night palette, matching zebar-reference/styles.css.
 const COLORREF COL_BG          = RGB(13, 14, 22);
@@ -30,6 +33,7 @@ struct ClickTarget {
 
 struct BarWindowData {
 	int monitorX = 0;
+	bool isAppBar = false;
 	std::vector<ClickTarget> clickTargets;
 };
 
@@ -66,6 +70,17 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 		CREATESTRUCTW* cs = reinterpret_cast<CREATESTRUCTW*>(lParam);
 		SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(cs->lpCreateParams));
 		return TRUE;
+	}
+
+	case WM_DESTROY: {
+		if (data && data->isAppBar) {
+			APPBARDATA abd = {};
+			abd.cbSize = sizeof(APPBARDATA);
+			abd.hWnd = hwnd;
+			SHAppBarMessage(ABM_REMOVE, &abd);
+			data->isAppBar = false;
+		}
+		return 0;
 	}
 
 	case WM_NCDESTROY:
@@ -146,8 +161,8 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 			RECT pill = { leftX, 4, leftX + w, BAR_HEIGHT - 4 };
 
 			bool isFocused = hasReportedFocus
-				? ws.hasFocus
-				: (ws.isDisplayed && ws.monitorX == focusedMonitorX);
+			                 ? ws.hasFocus
+			                 : (ws.isDisplayed && ws.monitorX == focusedMonitorX);
 			if (isFocused) {
 				DrawPill(memDC, pill, COL_ACCENT);
 			} else if (ws.isDisplayed) {
@@ -279,7 +294,6 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 
 		RECT tilingR = drawRightItem(g_state.isHorizontal ? L"\uF07E" : L"\uF07D", COL_TEXT, COL_SURFACE, true);
 		if (data) data->clickTargets.push_back({ tilingR, "command toggle-tiling-direction", -1 });
-
 		for (const auto& bm : g_state.bindingModes) {
 			RECT bmR = drawRightItem(bm.displayName, COL_DARK_TEXT, COL_ACCENT, true);
 			if (data) {
@@ -287,12 +301,10 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 				data->clickTargets.push_back({ bmR, "command wm-disable-binding-mode --name " + n, -1 });
 			}
 		}
-
 		if (g_state.isPaused) {
 			RECT pauseR = drawRightItem(L"PAUSED", COL_DARK_TEXT, COL_PAUSED, true);
 			if (data) data->clickTargets.push_back({ pauseR, "command wm-toggle-pause", -1 });
 		}
-
 		BitBlt(hdc, 0, 0, client.right, client.bottom, memDC, 0, 0, SRCCOPY);
 		SelectObject(memDC, oldFont);
 		DeleteObject(font);
@@ -305,12 +317,15 @@ LRESULT CALLBACK WndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lParam) {
 	}
 	return DefWindowProcW(hwnd, msg, wParam, lParam);
 }
-
 static BOOL CALLBACK MonitorEnumProc(HMONITOR, HDC, LPRECT lprcMonitor, LPARAM) {
 	int x = lprcMonitor->left;
 	int y = lprcMonitor->top;
 	int width = lprcMonitor->right - lprcMonitor->left;
-	BarWindowData* data = new BarWindowData{ x, {} };
+	// Adjust per-monitor bottom gap here:
+	// e.g., 8px under the bar on laptop (width <= 1920), 10px on larger external monitor
+	int bottomMargin = (width > 1920) ? 10 : 8;
+	int reserveHeight = BAR_HEIGHT + bottomMargin;
+	BarWindowData* data = new BarWindowData{ x, false, {} };
 	HWND hwnd = CreateWindowExW(
 	                WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
 	                L"NanoBarClass", L"NanoBar",
@@ -318,7 +333,26 @@ static BOOL CALLBACK MonitorEnumProc(HMONITOR, HDC, LPRECT lprcMonitor, LPARAM) 
 	                x, y, width, BAR_HEIGHT,
 	                NULL, NULL, g_hInst, data
 	            );
-	if (hwnd) g_hwnds.push_back(hwnd);
+	if (hwnd) {
+		APPBARDATA abd = {};
+		abd.cbSize = sizeof(APPBARDATA);
+		abd.hWnd = hwnd;
+		abd.uCallbackMessage = WM_APPBAR_CALLBACK;
+		SHAppBarMessage(ABM_NEW, &abd);
+		data->isAppBar = true;
+		abd.uEdge = ABE_TOP;
+		abd.rc = *lprcMonitor;
+		abd.rc.bottom = y + reserveHeight;
+		SHAppBarMessage(ABM_QUERYPOS, &abd);
+		abd.rc.bottom = abd.rc.top + reserveHeight;
+		SHAppBarMessage(ABM_SETPOS, &abd);
+		// Keep the visible bar strictly BAR_HEIGHT (36px); the rest is reserved gap
+		SetWindowPos(hwnd, HWND_TOPMOST,
+		             abd.rc.left, abd.rc.top,
+		             abd.rc.right - abd.rc.left, BAR_HEIGHT,
+		             SWP_NOACTIVATE | SWP_SHOWWINDOW);
+		g_hwnds.push_back(hwnd);
+	}
 	return TRUE;
 }
 static void RebuildBars() {
@@ -338,6 +372,7 @@ LRESULT CALLBACK ManagerWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
 		SendGlazeWmCommand("query monitors");
 		return 0;
 	} else if (msg == WM_DESTROY) {
+		RebuildBars(); // Ensures ABM_REMOVE runs for all bars on exit
 		PostQuitMessage(0);
 		return 0;
 	}
