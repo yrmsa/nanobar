@@ -7,8 +7,6 @@
 #include <vector>
 #include <mutex>
 
-constexpr UINT WM_LAUNCHER_WINDOWS_UPDATED = WM_USER + 101;
-
 struct Workspace {
     std::wstring name;
     std::wstring displayName;
@@ -22,15 +20,9 @@ struct BindingMode {
     std::wstring displayName;
 };
 
-struct GlazeWindow {
-    std::string id;
-    std::wstring title;
-};
-
 struct AppState {
     std::vector<Workspace> workspaces;
     std::vector<BindingMode> bindingModes;
-    std::vector<GlazeWindow> windows;
     bool isPaused = false;
     bool isHorizontal = true;
 
@@ -61,8 +53,3 @@ void SendGlazeWmCommand(const std::string& cmd);
 void StartMediaThread();
 void MediaAction(int action);
 void StartSysInfoThread();
-
-void InitLauncher(HINSTANCE hInst, HWND mgrHwnd);
-void ToggleLauncher();
-void OnLauncherClipboardUpdate();
-void OnLauncherWindowsUpdated();

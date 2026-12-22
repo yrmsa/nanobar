@@ -367,22 +367,11 @@ LRESULT CALLBACK ManagerWndProc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM lPara
 		g_scrollOffset += 50.0f * 0.033f;
 		InvalidateAllBars();
 		return 0;
-	} else if (msg == WM_HOTKEY && wParam == 1) {
-		ToggleLauncher();
-		return 0;
-	} else if (msg == WM_CLIPBOARDUPDATE) {
-		OnLauncherClipboardUpdate();
-		return 0;
-	} else if (msg == WM_LAUNCHER_WINDOWS_UPDATED) {
-		OnLauncherWindowsUpdated();
-		return 0;
 	} else if (msg == WM_DISPLAYCHANGE) {
 		RebuildBars();
 		SendGlazeWmCommand("query monitors");
 		return 0;
 	} else if (msg == WM_DESTROY) {
-		RemoveClipboardFormatListener(hwnd);
-		UnregisterHotKey(hwnd, 1);
 		RebuildBars(); // Ensures ABM_REMOVE runs for all bars on exit
 		PostQuitMessage(0);
 		return 0;
@@ -405,9 +394,6 @@ int WINAPI wWinMain(HINSTANCE hInstance, HINSTANCE, PWSTR, int) {
 	RegisterClassW(&mgrWc);
 	HWND mgrHwnd = CreateWindowExW(0, L"NanoBarMgrClass", L"NanoBarMgr", 0, 0, 0, 0, 0, HWND_MESSAGE, NULL, hInstance, NULL);
 	SetTimer(mgrHwnd, 1, 33, NULL);
-	InitLauncher(hInstance, mgrHwnd);
-	RegisterHotKey(mgrHwnd, 1, MOD_ALT, VK_SPACE);
-	AddClipboardFormatListener(mgrHwnd);
 	RebuildBars();
 	StartGlazeWmThread();
 	StartMediaThread();

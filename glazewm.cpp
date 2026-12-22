@@ -147,34 +147,6 @@ static void ParseBindingModes(const std::string& json) {
     g_state.bindingModes = std::move(modes);
 }
 
-static void ParseWindows(const std::string& json) {
-    std::vector<GlazeWindow> list;
-    size_t winPos = json.find("\"windows\":[");
-    if (winPos == std::string::npos) return;
-
-    while ((winPos = json.find("\"type\":\"window\"", winPos)) != std::string::npos) {
-        size_t nextWin = json.find("\"type\":\"window\"", winPos + 15);
-        std::string chunk = json.substr(winPos, nextWin == std::string::npos ? std::string::npos : nextWin - winPos);
-        std::string header = StripChildrenArray(chunk);
-
-        GlazeWindow w;
-        w.id = ExtractString(header, "id");
-        w.title = ToWide(ExtractString(header, "title"));
-        if (!w.id.empty() && !w.title.empty()) {
-            list.push_back(std::move(w));
-        }
-        winPos += 15;
-    }
-
-    {
-        std::lock_guard<std::mutex> lock(g_stateMutex);
-        g_state.windows = std::move(list);
-    }
-
-    HWND mgr = FindWindowW(L"NanoBarMgrClass", L"NanoBarMgr");
-    if (mgr) PostMessageW(mgr, WM_LAUNCHER_WINDOWS_UPDATED, 0, 0);
-}
-
 void SendGlazeWmCommand(const std::string& cmd) {
     if (g_hWebSocket) {
         WinHttpWebSocketSend(g_hWebSocket, WINHTTP_WEB_SOCKET_UTF8_MESSAGE_BUFFER_TYPE,
@@ -236,8 +208,6 @@ static void GlazeWmWorker() {
                         } else if (msgBuffer.find("\"isPaused\"") != std::string::npos) {
                             std::lock_guard<std::mutex> lock(g_stateMutex);
                             g_state.isPaused = (msgBuffer.find("\"isPaused\":true") != std::string::npos);
-                        } else if (msgBuffer.find("\"windows\"") != std::string::npos) {
-                            ParseWindows(msgBuffer);
                         }
 
                         InvalidateAllBars();
